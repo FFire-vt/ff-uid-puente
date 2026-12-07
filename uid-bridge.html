@@ -1,0 +1,140 @@
+        /* ===== LÓGICA AUTODETECTAR UID FREE FIRE VIA GITHUB PAGES ===== */
+        (() => {
+            const GITHUB_BRIDGE_URL = 'https://TU_USUARIO.github.io/TU_REPO/uid-bridge.html';
+
+            const uidForm = document.getElementById('ffUidForm');
+            const uidInput = document.getElementById('ffUidInput');
+            const statusEl = document.getElementById('ffUidStatus');
+            const cardEl = document.getElementById('ffUidCard');
+            const changeBtn = document.getElementById('ffChangeUidBtn');
+
+            let debounceTimer = null;
+            let timeoutTimer = null;
+            let lastCheckedUid = '';
+            let bridgeFrame = null;
+
+            function setStatus(text, type = '') {
+                statusEl.textContent = text;
+                statusEl.className = `ff-uid-hint ${type}`.trim();
+            }
+
+            function showFormOnly() {
+                cardEl.classList.remove('is-visible');
+                uidForm.classList.remove('is-hidden');
+                window.FFSHOOP_VERIFIED_PLAYER = null;
+            }
+
+            function showCardOnly() {
+                uidForm.classList.add('is-hidden');
+                cardEl.classList.add('is-visible');
+            }
+
+            function removeBridgeFrame() {
+                clearTimeout(timeoutTimer);
+                if (bridgeFrame && bridgeFrame.parentNode) {
+                    bridgeFrame.parentNode.removeChild(bridgeFrame);
+                }
+                bridgeFrame = null;
+            }
+
+            window.resetFfUidWidget = function() {
+                clearTimeout(debounceTimer);
+                removeBridgeFrame();
+                lastCheckedUid = '';
+                uidInput.value = '';
+                showFormOnly();
+                setStatus('Escribe o pega el UID para detectar la cuenta automáticamente.', '');
+            };
+
+            window.addEventListener('message', (event) => {
+                const msg = event.data;
+                if (!msg || msg.source !== 'FFSHOOP_UID_BRIDGE') return;
+
+                const currentUid = uidInput.value.replace(/\D/g, '').trim();
+                if (msg.uid !== currentUid) return;
+
+                removeBridgeFrame();
+
+                if (!msg.ok || !msg.player) {
+                    showFormOnly();
+                    setStatus(msg.error || 'No se pudo verificar el UID.', 'error');
+                    return;
+                }
+
+                const p = msg.player;
+                window.FFSHOOP_VERIFIED_PLAYER = p;
+                document.dispatchEvent(new CustomEvent('ffshoop:playerVerified', { detail: p }));
+
+                document.getElementById('ffPlayerName').textContent = p.name;
+                document.getElementById('ffPlayerRegion').textContent = p.region;
+                document.getElementById('ffPlayerLevel').textContent = p.level;
+                document.getElementById('ffPlayerLikes').textContent = Number(p.likes).toLocaleString('es-MX');
+                document.getElementById('ffPlayerRanks').textContent = `${p.brRank} / ${p.csRank}`;
+                document.getElementById('ffPlayerGuild').textContent = p.guild;
+
+                setStatus('', '');
+                showCardOnly();
+            });
+
+            function lookupPlayer() {
+                const uid = uidInput.value.replace(/\D/g, '').trim();
+                if (uidInput.value !== uid) {
+                    uidInput.value = uid;
+                }
+
+                if (uid.length < 6) {
+                    window.FFSHOOP_VERIFIED_PLAYER = null;
+                    setStatus(
+                        uid.length === 0
+                            ? 'Escribe o pega el UID para detectar la cuenta automáticamente.'
+                            : 'Escribe al menos 6 dígitos de tu UID...',
+                        ''
+                    );
+                    return;
+                }
+
+                if (uid === lastCheckedUid && cardEl.classList.contains('is-visible') && window.FFSHOOP_VERIFIED_PLAYER) {
+                    showCardOnly();
+                    return;
+                }
+
+                lastCheckedUid = uid;
+                removeBridgeFrame();
+                setStatus('Detectando cuenta en Free Fire...', 'loading');
+
+                bridgeFrame = document.createElement('iframe');
+                bridgeFrame.style.display = 'none';
+                bridgeFrame.src = `${GITHUB_BRIDGE_URL}?uid=${encodeURIComponent(uid)}&region=US&t=${Date.now()}`;
+                document.body.appendChild(bridgeFrame);
+
+                timeoutTimer = setTimeout(() => {
+                    removeBridgeFrame();
+                    showFormOnly();
+                    setStatus('Tiempo de espera agotado al consultar desde la web.', 'error');
+                }, 10000);
+            }
+
+            uidInput.addEventListener('input', () => {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(lookupPlayer, 600);
+            });
+
+            uidInput.addEventListener('paste', () => {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(lookupPlayer, 150);
+            });
+
+            uidInput.addEventListener('blur', () => {
+                clearTimeout(debounceTimer);
+                lookupPlayer();
+            });
+
+            changeBtn.addEventListener('click', () => {
+                lastCheckedUid = '';
+                uidInput.value = '';
+                removeBridgeFrame();
+                showFormOnly();
+                setStatus('Escribe o pega el nuevo UID.', '');
+                uidInput.focus();
+            });
+        })();
